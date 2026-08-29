@@ -1,5 +1,6 @@
 import os
 import streamlit as st
+
 from typing import TypedDict, Annotated
 import operator
 
@@ -20,8 +21,22 @@ from tools.flight_tool import search_flights
 from dotenv import load_dotenv
 load_dotenv()
 
-# DATABASE_URL = os.getenv("DATABASE_URL")
-DATABASE_URL = st.secrets["DATABASE_URL"]
+DATABASE_URL = os.getenv("DATABASE_URL")
+
+
+# Streamlit Cloud Secrets
+if not DATABASE_URL:
+    try:
+        DATABASE_URL = st.secrets["DATABASE_URL"]
+    except Exception:
+        DATABASE_URL = None
+
+if not DATABASE_URL:
+    raise RuntimeError(
+        "DATABASE_URL is missing. "
+        "Please add DATABASE_URL in Streamlit Cloud Secrets."
+    )
+
 
 
 # LLM
