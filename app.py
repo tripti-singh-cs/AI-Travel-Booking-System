@@ -440,9 +440,9 @@ for qc, label in zip(qcols, QUICK):
             quick_fill = label
 
 user_query = st.text_area(
-    "",
+    "Travel request",
     value=quick_fill,
-    placeholder="e.g. Plan a complete 7-day Japan trip including flights, hotels and sightseeing under ₹2 lakhs",
+    placeholder="e.g. Tell me your destination, trip duration, budget, and preferences...",
     height=100,
     label_visibility="collapsed",
 )
