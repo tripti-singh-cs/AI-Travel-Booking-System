@@ -1,3 +1,199 @@
+# import os
+# import streamlit as st
+
+
+# from typing import TypedDict, Annotated
+# import operator
+
+# import psycopg
+# from langgraph.graph import StateGraph, START, END
+# from langgraph.checkpoint.postgres import PostgresSaver
+# from langchain_core.messages import (
+#     AnyMessage,
+#     HumanMessage,
+#     AIMessage, #ai agent jo reply krenge user ko 
+#     SystemMessage,  # system prompt
+# )
+
+# from langchain_groq import ChatGroq
+
+# from tools.tavily_tool import tavily_search
+# from tools.flight_tool import search_flights
+# from dotenv import load_dotenv
+# load_dotenv()
+
+# DATABASE_URL = os.getenv("DATABASE_URL")
+
+
+# # Streamlit Cloud Secrets
+# if not DATABASE_URL:
+#     try:
+#         DATABASE_URL = st.secrets["DATABASE_URL"]
+#     except Exception:
+#         DATABASE_URL = None
+
+# if not DATABASE_URL:
+#     raise RuntimeError(
+#         "DATABASE_URL is missing. "
+#         "Please add DATABASE_URL in Streamlit Cloud Secrets."
+#     )
+
+
+
+# # LLM
+# llm = ChatGroq(
+#     model="openai/gpt-oss-20b"
+# )
+
+# # State
+# class TravelState(TypedDict):
+#     messages: Annotated[list[AnyMessage], operator.add]
+#     user_query: str
+#     flight_results: str
+#     hotel_results: str
+#     itinerary: str
+#     llm_calls: int
+
+# # Flight Agent
+# def flight_agent(state: TravelState):
+#     query = state["user_query"]
+#     flight_data = search_flights(query)
+#     return {
+#         "flight_results": flight_data,
+#         "messages": [
+#             AIMessage(content=f"Flight results fetched")
+#         ],
+#         "llm_calls": state.get("llm_calls", 0) + 1
+#     }
+
+# # Hotel Agent
+# def hotel_agent(state: TravelState):
+#     query = f"Best hotels for {state['user_query']}"
+#     hotel_results = tavily_search(query)
+
+#     return {
+#         "hotel_results": hotel_results,
+#         "messages": [
+#             AIMessage(content="Hotel information fetched")
+#         ],
+#         "llm_calls": state.get("llm_calls", 0) + 1
+#     }
+
+# # Itinerary Agent
+# def itinerary_agent(state: TravelState):
+
+#     prompt = f"""
+#     Create a travel itinerary.
+#     User Query:
+#     {state['user_query']}
+
+#     Flight Results:
+#     {state['flight_results']}
+
+#     Hotel Results:
+#     {state['hotel_results']}
+#     """
+
+#     response = llm.invoke([
+#         SystemMessage(
+#             content="You are an expert travel planner"
+#         ),
+#         HumanMessage(content=prompt)
+#     ])
+
+#     return {
+#         "itinerary": response.content,
+#         "messages": [response],
+#         "llm_calls": state.get("llm_calls", 0) + 1
+#     }
+
+# # Final Response Agent
+# def final_agent(state: TravelState):
+
+#     final_prompt = f"""
+#     Generate final travel response.
+
+#     Flights:
+#     {state['flight_results']}
+
+#     Hotels:
+#     {state['hotel_results']}
+
+#     Itinerary:
+#     {state['itinerary']}
+#     """
+
+#     response = llm.invoke([
+#         HumanMessage(content=final_prompt)
+#     ])
+
+#     return {
+#         "messages": [response],
+#         "llm_calls": state.get("llm_calls", 0) + 1
+#     }
+
+
+# graph = StateGraph(TravelState)
+
+# graph.add_node("flight_agent", flight_agent)
+# graph.add_node("hotel_agent", hotel_agent)
+# graph.add_node("itinerary_agent", itinerary_agent)
+# graph.add_node("final_agent", final_agent)
+
+# graph.add_edge(START, "flight_agent")
+# graph.add_edge("flight_agent", "hotel_agent")
+# graph.add_edge("hotel_agent", "itinerary_agent")
+# graph.add_edge("itinerary_agent", "final_agent")
+# graph.add_edge("final_agent", END)
+
+
+# # Persistent connection so both CLI and Streamlit can share the compiled app
+# _conn = psycopg.connect(DATABASE_URL, autocommit=True)
+# checkpointer = PostgresSaver(_conn)
+# checkpointer.setup()
+
+# app = graph.compile(checkpointer=checkpointer)
+
+
+# if __name__ == "__main__":
+#     config = {
+#         "configurable": {
+#             "thread_id": "user_aarohi"
+#         }
+#     }
+
+#     user_input = input("Enter travel request: ")
+
+#     result = app.invoke(
+#         {
+#             "messages": [
+#                 HumanMessage(content=user_input)
+#             ],
+#             "user_query": user_input,
+#             "flight_results": "",
+#             "hotel_results": "",
+#             "itinerary": "",
+#             "llm_calls": 0
+#         },
+#         config=config
+#     )
+
+#     print("\nFINAL RESPONSE:\n")
+
+#     for msg in result["messages"]:
+#         print(msg.content)
+
+
+
+
+
+
+
+
+
+
+
+
 import os
 import streamlit as st
 
@@ -5,22 +201,30 @@ from typing import TypedDict, Annotated
 import operator
 
 import psycopg
+from psycopg.rows import dict_row
+from psycopg_pool import ConnectionPool
+
 from langgraph.graph import StateGraph, START, END
 from langgraph.checkpoint.postgres import PostgresSaver
+
 from langchain_core.messages import (
     AnyMessage,
     HumanMessage,
-    AIMessage, #ai agent jo reply krenge user ko 
-    SystemMessage,  # system prompt
+    AIMessage,
+    SystemMessage,
 )
 
 from langchain_groq import ChatGroq
 
 from tools.tavily_tool import tavily_search
 from tools.flight_tool import search_flights
+
 from dotenv import load_dotenv
+
 load_dotenv()
 
+
+# DATABASE URL
 DATABASE_URL = os.getenv("DATABASE_URL")
 
 
@@ -31,6 +235,7 @@ if not DATABASE_URL:
     except Exception:
         DATABASE_URL = None
 
+
 if not DATABASE_URL:
     raise RuntimeError(
         "DATABASE_URL is missing. "
@@ -38,13 +243,13 @@ if not DATABASE_URL:
     )
 
 
-
 # LLM
 llm = ChatGroq(
     model="openai/gpt-oss-20b"
 )
 
-# State
+
+# STATE
 class TravelState(TypedDict):
     messages: Annotated[list[AnyMessage], operator.add]
     user_query: str
@@ -53,21 +258,28 @@ class TravelState(TypedDict):
     itinerary: str
     llm_calls: int
 
-# Flight Agent
+
+# FLIGHT AGENT
 def flight_agent(state: TravelState):
+
     query = state["user_query"]
+
     flight_data = search_flights(query)
+
     return {
         "flight_results": flight_data,
         "messages": [
-            AIMessage(content=f"Flight results fetched")
+            AIMessage(content="Flight results fetched")
         ],
         "llm_calls": state.get("llm_calls", 0) + 1
     }
 
-# Hotel Agent
+
+# HOTEL AGENT
 def hotel_agent(state: TravelState):
+
     query = f"Best hotels for {state['user_query']}"
+
     hotel_results = tavily_search(query)
 
     return {
@@ -78,11 +290,13 @@ def hotel_agent(state: TravelState):
         "llm_calls": state.get("llm_calls", 0) + 1
     }
 
-# Itinerary Agent
+
+# ITINERARY AGENT
 def itinerary_agent(state: TravelState):
 
     prompt = f"""
     Create a travel itinerary.
+
     User Query:
     {state['user_query']}
 
@@ -106,7 +320,8 @@ def itinerary_agent(state: TravelState):
         "llm_calls": state.get("llm_calls", 0) + 1
     }
 
-# Final Response Agent
+
+# FINAL RESPONSE AGENT
 def final_agent(state: TravelState):
 
     final_prompt = f"""
@@ -132,6 +347,7 @@ def final_agent(state: TravelState):
     }
 
 
+# GRAPH
 graph = StateGraph(TravelState)
 
 graph.add_node("flight_agent", flight_agent)
@@ -146,22 +362,44 @@ graph.add_edge("itinerary_agent", "final_agent")
 graph.add_edge("final_agent", END)
 
 
-# Persistent connection so both CLI and Streamlit can share the compiled app
-_conn = psycopg.connect(DATABASE_URL, autocommit=True)
-checkpointer = PostgresSaver(_conn)
+# POSTGRESQL CONNECTION POOL
+pool = ConnectionPool(
+    DATABASE_URL,
+    min_size=1,
+    max_size=5,
+    max_idle=300,
+    max_lifetime=1800,
+    kwargs={
+        "autocommit": True,
+        "row_factory": dict_row,
+        "prepare_threshold": 0,
+    },
+)
+
+# POSTGRES CHECKPOINTER
+checkpointer = PostgresSaver(pool)
+
 checkpointer.setup()
 
-app = graph.compile(checkpointer=checkpointer)
+
+# COMPILE GRAPH
+app = graph.compile(
+    checkpointer=checkpointer
+)
 
 
+# CLI EXECUTION
 if __name__ == "__main__":
+
     config = {
         "configurable": {
             "thread_id": "user_aarohi"
         }
     }
 
-    user_input = input("Enter travel request: ")
+    user_input = input(
+        "Enter travel request: "
+    )
 
     result = app.invoke(
         {
@@ -181,5 +419,4 @@ if __name__ == "__main__":
 
     for msg in result["messages"]:
         print(msg.content)
-
 
